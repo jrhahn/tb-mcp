@@ -853,14 +853,15 @@ async fn logs_never_contain_api_keys_or_tokens() {
             && logs.contains("dashboard saved"),
         "{logs}"
     );
-    for secret in [
+    let secrets = [
         TENANT_KEY,
         "wrong-secret-key",
         &t.access,
         &t.refresh,
         t2["access_token"].as_str().unwrap(),
         &l.csrf,
-    ] {
-        assert!(!logs.contains(secret), "secret leaked into logs: {secret}");
+    ];
+    for (i, secret) in secrets.iter().enumerate() {
+        assert!(!logs.contains(secret), "secret #{i} leaked into logs");
     }
 }
