@@ -20,6 +20,11 @@ fuzz_target!(|data: &[u8]| {
     // Compare through the same JSON text the token carries: serde_json's default
     // float parsing is not bit-exact, which is irrelevant for our integer/string claims.
     let expected: Value = serde_json::from_str(&claims.to_string()).unwrap();
+    if token.len() > 8192 {
+        // Oversized tokens are refused before decryption (DoS guard).
+        assert!(SEALER.open::<Value>("access", &token).is_none());
+        return;
+    }
     assert_eq!(SEALER.open::<Value>("access", &token), Some(expected));
     assert!(SEALER.open::<Value>("refresh", &token).is_none());
 
