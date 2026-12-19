@@ -1,0 +1,15 @@
+# cargo-deny: known vulnerabilities, license compatibility, crate sources.
+[advisories]
+yanked = "deny"
+# Fail on unmaintained direct dependencies only; transitive ones (e.g. chrono via rmcp) have no fix on our side.
+unmaintained = "workspace"
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause", "Unicode-3.0", "CDLA-Permissive-2.0"]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
