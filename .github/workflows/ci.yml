@@ -41,7 +41,7 @@ jobs:
         id: cov
         run: |
           cargo llvm-cov --locked --no-report -- --include-ignored
-          cargo llvm-cov report --summary-only
+          cargo llvm-cov report --summary-only --show-missing-lines
           cargo llvm-cov report --json --summary-only --output-path cov.json \
             --fail-under-lines 99 --fail-under-regions 99 --fail-under-functions 100
           echo "lines=$(jq '.data[0].totals.lines.percent*100|round/100' cov.json)" >> "$GITHUB_OUTPUT"
