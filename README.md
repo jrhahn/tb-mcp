@@ -52,7 +52,14 @@ cargo build --release
 PUBLIC_URL=https://mcp.example.com TB_URL=https://tb.example.com TOKEN_KEYS=$(openssl rand -base64 32) ./target/release/tb-mcp
 ```
 
-or `docker build -t tb-mcp .`. Put it behind a TLS reverse proxy that also rate-limits `/authorize`, `/token` and `/register`.
+or `docker build -t tb-mcp .`, or with Nix:
+
+```sh
+nix run github:jrhahn/tb-mcp        # needs PUBLIC_URL, TB_URL, TOKEN_KEYS as above
+nix develop                         # toolchain incl. clippy, rustfmt, cargo-deny, cargo-llvm-cov
+```
+
+Put it behind a TLS reverse proxy that also rate-limits `/authorize`, `/token` and `/register`.
 
 In Claude: *Settings → Connectors → Add custom connector* → `https://mcp.example.com/mcp`. Log in with a ThingsBoard API key (profile → API keys; use a dedicated key with an expiry date).
 

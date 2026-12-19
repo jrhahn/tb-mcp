@@ -7,12 +7,15 @@ use std::{
 
 const KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="; // 32 bytes
 
-/// Clean environment, but keep the coverage profile path so `cargo llvm-cov` sees the binary.
+/// Clean environment, but keep the coverage profile path (so `cargo llvm-cov` sees
+/// the binary) and the CA bundle location (Nix build sandbox has no system store).
 fn cmd() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_tb-mcp"));
     c.env_clear();
-    if let Ok(p) = std::env::var("LLVM_PROFILE_FILE") {
-        c.env("LLVM_PROFILE_FILE", p);
+    for var in ["LLVM_PROFILE_FILE", "SSL_CERT_FILE"] {
+        if let Ok(v) = std::env::var(var) {
+            c.env(var, v);
+        }
     }
     c
 }
