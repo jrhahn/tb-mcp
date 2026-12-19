@@ -29,7 +29,7 @@ fn system_widget_default_configs_pass_the_tripwire() {
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or(Value::Null);
         n += 1;
-        if !tb_mcp::guard::scan(&cfg).is_empty() {
+        if !tb_guard::scan(&cfg).is_empty() {
             blocked.insert(w["fqn"].as_str().unwrap_or_default().to_string());
         }
     }

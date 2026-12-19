@@ -1,11 +1,6 @@
 //! MCP tools. Each call uses the API key of the authenticated user (from the
 //! request's `Session`), so ThingsBoard decides what the user may see and do.
 
-use crate::{
-    guard,
-    oauth::{Scope, Session},
-    tb::{Tb, TbError, id_of},
-};
 use rmcp::{
     ErrorData, ServerHandler,
     handler::server::{router::tool::ToolRouter, tool::Extension, wrapper::Parameters},
@@ -15,6 +10,9 @@ use rmcp::{
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use tb_client::{Tb, TbError, id_of};
+use tb_guard as guard;
+use tb_oauth::{Scope, Session};
 use uuid::Uuid;
 
 const DRAFT_GROUP: &str = "AI Drafts";

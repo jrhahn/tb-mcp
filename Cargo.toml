@@ -1,11 +1,17 @@
-[package]
-name = "tb-mcp"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Multi-user MCP server for ThingsBoard PE with OAuth login via personal API keys"
+repository = "https://github.com/jrhahn/tb-mcp"
 
-[dependencies]
+[workspace.dependencies]
+tb-client = { path = "crates/tb-client" }
+tb-guard = { path = "crates/tb-guard" }
+tb-oauth = { path = "crates/tb-oauth" }
 aes-gcm = { version = "0.11.1", features = ["getrandom"] }
 anyhow = "1.0.105"
 axum = "0.8.9"
@@ -20,10 +26,6 @@ sha2 = "0.11.3"
 subtle = "2.6.1"
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal"] }
 tokio-util = "0.7.20"
-tower-http = { version = "0.7.1", features = ["limit", "timeout"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
-
-[dev-dependencies]
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "form"] }

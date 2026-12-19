@@ -1,0 +1,10 @@
+[package]
+name = "tb-guard"
+description = "Tripwire for JavaScript/HTML written into ThingsBoard dashboards and widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json.workspace = true

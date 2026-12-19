@@ -2,6 +2,7 @@
 
 [![ci](https://github.com/jrhahn/tb-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/jrhahn/tb-mcp/actions/workflows/ci.yml)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/jrhahn/tb-mcp/badges/coverage.json)](https://github.com/jrhahn/tb-mcp/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jrhahn/tb-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/jrhahn/tb-mcp)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Multi-user MCP server for **ThingsBoard PE** (built against 4.4.x). Users connect from Claude Desktop / claude.ai as a remote MCP connector, log in with **their own ThingsBoard API key**, and let the model read telemetry and build **native ThingsBoard dashboards and custom widgets** — including HTML/JS.
@@ -10,6 +11,15 @@ Multi-user MCP server for **ThingsBoard PE** (built against 4.4.x). Users connec
 - OAuth 2.1 authorization server built in (PKCE S256, dynamic client registration, refresh-token rotation, revocation).
 - Every ThingsBoard call runs with the user's API key: ThingsBoard permissions apply, the server holds no rights of its own.
 - Dashboards are saved as drafts in an `AI Drafts` group; custom widget types go into an `AI generated` bundle. Publishing/sharing is a human action in ThingsBoard.
+
+## Structure
+
+| Crate | Content |
+|---|---|
+| `crates/tb-mcp` | Binary: MCP endpoint, the 12 tools, HTTP router |
+| `crates/tb-oauth` | OAuth 2.1 authorization server, sealed tokens, grant table |
+| `crates/tb-client` | ThingsBoard REST client (runs every call with the user's API key) |
+| `crates/tb-guard` | JavaScript/HTML tripwire |
 
 ## Tools
 
@@ -55,7 +65,7 @@ Defense layers, strongest first:
 1. **CSP on the ThingsBoard frontend** (your reverse proxy, not this server). Stops exfiltration to foreign hosts even if JS runs. See [`deploy/thingsboard-csp.conf`](deploy/thingsboard-csp.conf). **Do not run this server publicly without it.**
 2. **Draft + review.** The server can only create dashboards in `AI Drafts` and only change dashboards in that group. It cannot share or assign them. Review the code before you move a draft anywhere others can see it. Consider ThingsBoard PE version control for diffs.
 3. **ThingsBoard permissions.** Calls run with the user's key. Give customer roles `DASHBOARD` create/write only where intended; only tenant admins can create widget types.
-4. **Tripwire** (`src/guard.rs`). Rejects obvious patterns: storage/cookie/token access, `$injector`, `ctx.http`, `fetch`/XHR/WebSocket/beacon, `eval`/`Function`/`constructor`, string-decoding tricks, `<script>`/`<iframe>` etc. It is a tripwire, **not a sandbox** — obfuscated code can pass it. Layers 1–3 are the boundary.
+4. **Tripwire** (`crates/tb-guard`). Rejects obvious patterns: storage/cookie/token access, `$injector`, `ctx.http`, `fetch`/XHR/WebSocket/beacon, `eval`/`Function`/`constructor`, string-decoding tricks, `<script>`/`<iframe>` etc. It is a tripwire, **not a sandbox** — obfuscated code can pass it. Layers 1–3 are the boundary.
 
 OAuth side:
 
@@ -71,13 +81,13 @@ Before launch: external pentest, monitoring on `grant revoked` / `refresh token 
 ## Tests
 
 ```sh
-cargo test        # 71 tests: unit, OAuth/security, tools, real binary
+cargo test        # 72 tests: unit, OAuth/security, tools, real binary
 ```
 
-- `tests/oauth_security.rs`: discovery, client registration, PKCE, CSRF, token expiry/audience/purpose binding, code replay, refresh reuse detection, revocation, Host-header check, body limit, user isolation, no secrets in logs.
-- `tests/tools.rs`: every tool against an in-process ThingsBoard mock (`tests/common`), input limits, write rules (drafts/bundle only), tripwire, failure at every step, tools refusing to run without a session.
-- `tests/binary.rs`: configuration checks, startup, graceful shutdown.
-- `tests/guard_corpus.rs`: tripwire against all ThingsBoard system widgets (needs `TB_WIDGET_TYPES_DIR`, CI fetches a pinned commit).
+- `crates/tb-mcp/tests/oauth_security.rs`: discovery, client registration, PKCE, CSRF, token expiry/audience/purpose binding, code replay, refresh reuse detection, revocation, Host-header check, body limit, user isolation, no secrets in logs.
+- `crates/tb-mcp/tests/tools.rs`: every tool against an in-process ThingsBoard mock (`crates/tb-mcp/tests/common`), input limits, write rules (drafts/bundle only), tripwire, failure at every step, tools refusing to run without a session.
+- `crates/tb-mcp/tests/binary.rs`: configuration checks, startup, graceful shutdown.
+- `crates/tb-guard/tests/corpus.rs`: tripwire against all ThingsBoard system widgets (needs `TB_WIDGET_TYPES_DIR`, CI fetches a pinned commit).
 
 Coverage (`cargo llvm-cov -- --include-ignored`, rustc 1.100): 99.7 % lines, 98.7 % regions, 99.5 % functions. CI fails below 99 % lines, 98 % regions, 99 % functions. The uncovered rest are compiler instrumentation artifacts (`tracing` macros, closures, test-helper ends) and one unreachable I/O error path; the exact numbers shift slightly between rustc versions.
 

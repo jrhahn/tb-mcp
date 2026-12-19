@@ -17,7 +17,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
-use tb_mcp::App;
+use tb_oauth::App;
 use tokio_util::sync::CancellationToken;
 
 pub const REDIRECT: &str = "http://localhost:9999/cb";

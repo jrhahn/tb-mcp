@@ -535,7 +535,7 @@ async fn bearer_token_validation() {
     let t = e.login(TENANT_KEY, true).await;
     assert_eq!(e.rpc(Some(&t.access), "tools/list", json!({})).await.0, 200);
 
-    let other_server = tb_mcp::oauth::Sealer::new(&[vec![9; 32]]).unwrap();
+    let other_server = tb_oauth::Sealer::new(&[vec![9; 32]]).unwrap();
     let claims: Value = e.app.sealer.open("access", &t.access).unwrap();
     let mut flipped = t.access.clone();
     let last = flipped.pop().unwrap();
@@ -742,7 +742,7 @@ async fn full_grant_table_shows_capacity_page() {
 #[test]
 fn app_rejects_bad_configuration() {
     assert!(
-        tb_mcp::App::new(
+        tb_oauth::App::new(
             "http://localhost".into(),
             "http://tb".into(),
             &[vec![0; 31]],
@@ -751,7 +751,7 @@ fn app_rejects_bad_configuration() {
         .is_err()
     );
     assert!(
-        tb_mcp::App::new(
+        tb_oauth::App::new(
             "not a url".into(),
             "http://tb".into(),
             &[vec![0; 32]],

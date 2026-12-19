@@ -7,7 +7,6 @@
 //! - Grants live in memory: revocation, refresh-token rotation with reuse detection
 //!   and single-use codes work; a restart signs everyone out.
 
-use crate::App;
 use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::{Aead, Generate, KeyInit, Payload},
@@ -30,6 +29,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
+use tb_client::Tb;
 use uuid::Uuid;
 
 const CODE_TTL: u64 = 60;
@@ -810,6 +810,36 @@ fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
                 .strip_prefix('=')
                 .map(str::to_owned)
         })
+}
+
+/// Server state shared by the OAuth endpoints and the MCP endpoint.
+pub struct App {
+    pub public_url: String,
+    /// Host (and port) of `public_url`, for Host header validation.
+    pub host: String,
+    pub redirect_allowlist: Vec<String>,
+    pub sealer: Sealer,
+    pub grants: Grants,
+    pub tb: Tb,
+}
+
+impl App {
+    pub fn new(
+        public_url: String,
+        tb_url: String,
+        token_keys: &[Vec<u8>],
+        redirect_allowlist: Vec<String>,
+    ) -> anyhow::Result<Self> {
+        let host = reqwest::Url::parse(&public_url)?.authority().to_string();
+        Ok(Self {
+            host,
+            public_url: public_url.trim_end_matches('/').to_string(),
+            redirect_allowlist,
+            sealer: Sealer::new(token_keys)?,
+            grants: Grants::default(),
+            tb: Tb::new(tb_url),
+        })
+    }
 }
 
 #[cfg(test)]

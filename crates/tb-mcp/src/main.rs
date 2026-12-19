@@ -1,7 +1,7 @@
 use anyhow::{Context, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::sync::Arc;
-use tb_mcp::App;
+use tb_oauth::App;
 use tokio_util::sync::CancellationToken;
 
 const DEFAULT_REDIRECTS: &str =

@@ -1025,7 +1025,7 @@ async fn tools_refuse_to_run_without_an_authenticated_session() {
     use rmcp::transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
     };
-    let tb = tb_mcp::tb::Tb::new("http://127.0.0.1:1".into());
+    let tb = tb_client::Tb::new("http://127.0.0.1:1".into());
     let svc = StreamableHttpService::new(
         move || Ok(tb_mcp::tools::TbMcp::new(tb.clone())),
         std::sync::Arc::new(LocalSessionManager::default()),
