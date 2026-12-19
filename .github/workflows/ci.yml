@@ -43,7 +43,7 @@ jobs:
           cargo llvm-cov --locked --no-report -- --include-ignored
           cargo llvm-cov report --summary-only --show-missing-lines
           cargo llvm-cov report --json --summary-only --output-path cov.json \
-            --fail-under-lines 99 --fail-under-regions 99 --fail-under-functions 100
+            --fail-under-lines 99 --fail-under-regions 98 --fail-under-functions 99
           echo "lines=$(jq '.data[0].totals.lines.percent*100|round/100' cov.json)" >> "$GITHUB_OUTPUT"
         env:
           TB_WIDGET_TYPES_DIR: tb/application/src/main/data/json/system/widget_types
