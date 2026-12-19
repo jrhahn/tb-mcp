@@ -1,0 +1,75 @@
+name: ci
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1" # weekly: new RustSec advisories
+
+permissions:
+  contents: read
+
+env:
+  # ThingsBoard commit whose system widgets the tripwire is checked against.
+  TB_COMMIT: 8f2a9a222df29d3294a24e1a7fb5f95a5295be2c
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.cov.outputs.lines }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt, llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - name: Fetch ThingsBoard system widget types
+        run: |
+          git init -q tb && cd tb
+          git remote add origin https://github.com/thingsboard/thingsboard.git
+          git sparse-checkout set application/src/main/data/json/system/widget_types
+          git fetch -q --depth 1 --filter=blob:none origin "$TB_COMMIT"
+          git checkout -q FETCH_HEAD
+      # All tests (incl. the widget corpus) with a coverage gate. The few uncovered
+      # regions left are tracing-macro artifacts and one unreachable I/O error.
+      - name: Tests + coverage gate
+        id: cov
+        run: |
+          cargo llvm-cov --locked --fail-under-lines 99 --fail-under-regions 99 --fail-under-functions 100 \
+            --json --summary-only --output-path cov.json -- --include-ignored
+          echo "lines=$(jq '.data[0].totals.lines.percent*100|round/100' cov.json)" >> "$GITHUB_OUTPUT"
+        env:
+          TB_WIDGET_TYPES_DIR: tb/application/src/main/data/json/system/widget_types
+
+  # Coverage badge: shields.io endpoint JSON on the orphan `badges` branch.
+  badge:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          PCT: ${{ needs.test.outputs.coverage }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q b && cd b
+          color=$(awk -v p="$PCT" 'BEGIN{print p>=95?"brightgreen":p>=80?"yellow":"red"}')
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$PCT" "$color" > coverage.json
+          git add coverage.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "coverage $PCT%"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:badges
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit

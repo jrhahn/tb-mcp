@@ -1,0 +1,29 @@
+[package]
+name = "tb-mcp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Multi-user MCP server for ThingsBoard PE with OAuth login via personal API keys"
+
+[dependencies]
+aes-gcm = { version = "0.11.1", features = ["getrandom"] }
+anyhow = "1.0.105"
+axum = "0.8.9"
+base64 = "0.23.1"
+http = "1.6.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "query"] }
+rmcp = { version = "3.16.0", features = ["server", "transport-streamable-http-server", "macros"] }
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal"] }
+tokio-util = "0.7.20"
+tower-http = { version = "0.7.1", features = ["limit", "timeout"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
+
+[dev-dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "form"] }
