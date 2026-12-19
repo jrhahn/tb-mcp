@@ -89,6 +89,10 @@ cargo test        # 72 tests: unit, OAuth/security, tools, real binary
 - `crates/tb-mcp/tests/binary.rs`: configuration checks, startup, graceful shutdown.
 - `crates/tb-guard/tests/corpus.rs`: tripwire against all ThingsBoard system widgets (needs `TB_WIDGET_TYPES_DIR`, CI fetches a pinned commit).
 
+Fuzzing (`cargo +nightly fuzz run <target>` in `fuzz/`, CI runs each for 2 minutes per push):
+- `token_open`: arbitrary bearer tokens never open, sealed claims roundtrip, any one-byte change invalidates a token.
+- `guard_scan`: the tripwire never panics and keeps detecting a forbidden pattern embedded in arbitrary text.
+
 Coverage (`cargo llvm-cov -- --include-ignored`, rustc 1.100): 99.7 % lines, 98.7 % regions, 99.5 % functions. CI fails below 99 % lines, 98 % regions, 99 % functions. The uncovered rest are compiler instrumentation artifacts (`tracing` macros, closures, test-helper ends) and one unreachable I/O error path; the exact numbers shift slightly between rustc versions.
 
 Security mutation check: 24 deliberately injected security bugs (PKCE off, CSRF off, audience/expiry/revocation unchecked, replay allowed, escaping broken, redirects followed, scope bypass, tripwire off, foreign dashboards editable, …) are all caught by the suite.
