@@ -5,7 +5,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jrhahn/tb-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/jrhahn/tb-mcp)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Multi-user MCP server for **ThingsBoard PE** (built against 4.4.x). Users connect from Claude Desktop / claude.ai as a remote MCP connector, log in with **their own ThingsBoard API key**, and let the model read telemetry and build **native ThingsBoard dashboards and custom widgets** — including HTML/JS.
+Multi-user MCP server for **ThingsBoard PE** (built against 4.4.x). Users connect from Claude Desktop / claude.ai, Claude Code or Codex as a remote MCP server, log in with **their own ThingsBoard API key**, and let the model read telemetry and build **native ThingsBoard dashboards and custom widgets** — including HTML/JS.
 
 - Streamable HTTP, stateless, single binary.
 - OAuth 2.1 authorization server built in (PKCE S256, dynamic client registration, refresh-token rotation, revocation).
@@ -39,7 +39,7 @@ The user picks read-only or read+write on the login page.
 | `PUBLIC_URL` | yes | External URL of this server, e.g. `https://mcp.example.com`. MCP endpoint is `$PUBLIC_URL/mcp`. |
 | `TB_URL` | yes | ThingsBoard base URL, e.g. `https://tb.example.com`. Fixed; never taken from requests. |
 | `TOKEN_KEYS` | yes | Comma-separated base64 32-byte keys. First encrypts, all decrypt (rotation). `openssl rand -base64 32` |
-| `REDIRECT_URIS` | no | OAuth redirect allowlist. Default: Claude's callbacks `https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback` |
+| `REDIRECT_URIS` | no | OAuth redirect allowlist. Default: Claude's callbacks `https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback`. Loopback redirects of local clients (`http://127.0.0.1`, `http://[::1]`, `http://localhost`, any port) are always allowed (RFC 8252); PKCE makes an intercepted code useless. |
 | `BIND` | no | Default `0.0.0.0:8080` |
 | `RUST_LOG` | no | Default `info` |
 
@@ -61,7 +61,11 @@ nix develop                         # toolchain incl. clippy, rustfmt, cargo-den
 
 Put it behind a TLS reverse proxy that also rate-limits `/authorize`, `/token` and `/register`.
 
-In Claude: *Settings → Connectors → Add custom connector* → `https://mcp.example.com/mcp`. Log in with a ThingsBoard API key (profile → API keys; use a dedicated key with an expiry date).
+Connect a client, then log in with a ThingsBoard API key in the browser window that opens (profile → API keys; use a dedicated key with an expiry date):
+
+- **Claude Desktop / claude.ai:** *Settings → Connectors → Add custom connector* → `https://mcp.example.com/mcp`
+- **Claude Code:** `claude mcp add --transport http thingsboard https://mcp.example.com/mcp`, then `/mcp` → authenticate
+- **Codex:** add `[mcp_servers.thingsboard]` with `url = "https://mcp.example.com/mcp"` to `~/.codex/config.toml`, then `codex mcp login thingsboard`
 
 ## Security model — read before going public
 

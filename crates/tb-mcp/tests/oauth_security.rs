@@ -247,7 +247,7 @@ async fn consent_page_is_hardened_and_escapes_client_name() {
     );
     assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;"));
     assert!(
-        html.contains("localhost:9999"),
+        html.contains("client.example"),
         "user sees where they will be sent"
     );
 
@@ -256,7 +256,7 @@ async fn consent_page_is_hardened_and_escapes_client_name() {
         "default-src 'none'",
         "frame-ancestors 'none'",
         "base-uri 'none'",
-        "form-action 'self' http://localhost:9999",
+        "form-action 'self' https://client.example",
     ] {
         assert!(csp.contains(d), "CSP missing {d}: {csp}");
     }
@@ -438,7 +438,7 @@ async fn code_exchange_checks_pkce_redirect_client_and_expiry() {
         base("code_verifier", "x".repeat(64)),
         base("code_verifier", String::new()),
         base("code_verifier", l.challenge.clone()),
-        base("redirect_uri", "http://localhost:9999/other".into()),
+        base("redirect_uri", "https://client.example/other".into()),
         base("client_id", other_client),
         base("resource", "https://other.example/mcp".into()),
         base(
@@ -863,5 +863,102 @@ async fn logs_never_contain_api_keys_or_tokens() {
     ];
     for (i, secret) in secrets.iter().enumerate() {
         assert!(!logs.contains(secret), "secret #{i} leaked into logs");
+    }
+}
+
+// ---------- native clients (Claude Code, Codex): loopback redirects, RFC 8252 ----------
+
+async fn register_status(e: &Env, uris: &[&str]) -> (u16, Value) {
+    let r = e
+        .http
+        .post(format!("{}/register", e.url))
+        .json(&json!({ "redirect_uris": uris }))
+        .send()
+        .await
+        .unwrap();
+    (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn loopback_redirect_with_any_port_completes_login() {
+    let e = start().await;
+    // Not in REDIRECT_URIS: accepted because it is loopback.
+    let (s, b) = register_status(&e, &["http://127.0.0.1:1111/callback"]).await;
+    assert_eq!(s, 201);
+    let cid = b["client_id"].as_str().unwrap().to_string();
+
+    // The client listens on another port at login time.
+    let actual = "http://127.0.0.1:2222/callback";
+    let l = e.begin_with(cid, &[("redirect_uri", actual)]).await;
+    let r = e
+        .submit(
+            &l,
+            Some(&l.csrf),
+            &[("api_key", TENANT_KEY), ("action", "approve")],
+        )
+        .await;
+    let location = r.headers()["location"].to_str().unwrap();
+    assert!(location.starts_with(&format!("{actual}?")), "{location}");
+    let code = query_of(location)["code"].clone();
+
+    let (s, t) = e
+        .token(&[
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", actual),
+            ("client_id", &l.client_id),
+            ("code_verifier", &l.verifier),
+        ])
+        .await;
+    assert_eq!(s, 200, "{t}");
+    assert!(t["access_token"].is_string());
+
+    // IPv6 and localhost work too.
+    for uri in [
+        "http://[::1]:5/cb",
+        "http://localhost:5/cb",
+        "http://localhost/cb",
+    ] {
+        assert_eq!(register_status(&e, &[uri]).await.0, 201, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn loopback_rule_is_strict() {
+    let e = start().await;
+    for uri in [
+        "https://localhost:5/cb",           // only http is loopback-exempt
+        "http://127.0.0.2:5/cb",            // only 127.0.0.1
+        "http://localhost.evil.example/cb", // not loopback
+        "http://evil.example/cb",
+        "http://user@localhost:5/cb", // userinfo
+        "http://localhost:5/cb#frag", // fragment
+        "http://LOCALHOST:5/cb",      // not canonical
+        "http://localhost:5/a/../cb", // not canonical
+        "http://0x7f000001:5/cb",     // not canonical
+        "not a url",
+    ] {
+        assert_eq!(register_status(&e, &[uri]).await.0, 400, "{uri}");
+    }
+
+    // Port is free, everything else must match the registration.
+    let (_, b) = register_status(&e, &["http://127.0.0.1:1111/callback"]).await;
+    let cid = b["client_id"].as_str().unwrap();
+    let (_, ch) = pkce();
+    for uri in [
+        "http://127.0.0.1:2222/other",        // path
+        "http://localhost:2222/callback",     // host
+        "http://127.0.0.1:2222/callback?x=1", // query
+        "http://127.0.0.1:2222/callback#x",   // fragment
+        "https://client.example/cb",          // allowlisted, but not registered
+    ] {
+        let r = e
+            .http
+            .get(e.authorize_url(cid, &ch, &[("redirect_uri", uri)]))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 400, "{uri}");
+        assert!(r.headers().get("location").is_none(), "{uri}");
     }
 }

@@ -20,7 +20,7 @@ use std::{
 use tb_oauth::App;
 use tokio_util::sync::CancellationToken;
 
-pub const REDIRECT: &str = "http://localhost:9999/cb";
+pub const REDIRECT: &str = "https://client.example/cb";
 pub const TENANT_KEY: &str = "tenant-key";
 pub const CUSTOMER_KEY: &str = "customer-key";
 /// Mock answers this key's /api/auth/user with a redirect to `evil`.
@@ -570,11 +570,15 @@ impl Env {
 
     /// Register + GET /authorize; returns what the browser has after the consent page loaded.
     pub async fn begin(&self) -> Login {
-        let client_id = self.register().await;
+        self.begin_with(self.register().await, &[]).await
+    }
+
+    /// GET /authorize for an existing client with extra/overridden query parameters.
+    pub async fn begin_with(&self, client_id: String, extra: &[(&str, &str)]) -> Login {
         let (verifier, challenge) = pkce();
         let r = self
             .http
-            .get(self.authorize_url(&client_id, &challenge, &[]))
+            .get(self.authorize_url(&client_id, &challenge, extra))
             .send()
             .await
             .unwrap();

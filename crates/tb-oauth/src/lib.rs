@@ -1,6 +1,7 @@
 //! Minimal OAuth 2.1 authorization server for MCP clients (Claude Desktop / claude.ai).
 //!
-//! - Public clients only, PKCE S256 mandatory, exact redirect_uri match against an allowlist.
+//! - Public clients only, PKCE S256 mandatory, exact redirect_uri match against an allowlist;
+//!   loopback redirects (Claude Code, Codex) match with any port (RFC 8252 §7.3).
 //! - Dynamic Client Registration is stateless: the client_id is a sealed blob.
 //! - The user proves identity by entering a ThingsBoard API key, which is checked
 //!   against ThingsBoard and then carried only inside AES-256-GCM sealed tokens.
@@ -345,7 +346,7 @@ async fn register(State(app): State<Arc<App>>, Json(req): Json<RegisterReq>) -> 
     if let Some(bad) = req
         .redirect_uris
         .iter()
-        .find(|u| !app.redirect_allowlist.contains(*u))
+        .find(|u| !redirect_allowed(&app, u))
     {
         return oauth_error(
             StatusCode::BAD_REQUEST,
@@ -412,11 +413,9 @@ async fn authorize_form(State(app): State<Arc<App>>, Query(q): Query<AuthorizeQu
     else {
         return error_page("Unknown client. Re-add the connector in your MCP client.");
     };
-    let Some(redirect_uri) = q
-        .redirect_uri
-        .clone()
-        .filter(|r| client.redirect_uris.contains(r) && app.redirect_allowlist.contains(r))
-    else {
+    let Some(redirect_uri) = q.redirect_uri.clone().filter(|r| {
+        redirect_allowed(&app, r) && client.redirect_uris.iter().any(|c| same_redirect(c, r))
+    }) else {
         return error_page("redirect_uri is not registered for this client.");
     };
     let fail = |e: &str| redirect_error(&app, &redirect_uri, q.state.as_deref(), e);
@@ -715,6 +714,32 @@ fn esc(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+}
+
+/// Loopback redirect URI of a native client (`http://127.0.0.1|[::1]|localhost:<port>/path`),
+/// returned without its port. Strict: canonical form only, no userinfo, no fragment.
+fn loopback_without_port(uri: &str) -> Option<String> {
+    let u = reqwest::Url::parse(uri).ok()?;
+    let host = u.host_str()?;
+    (u.scheme() == "http"
+        && matches!(host, "127.0.0.1" | "[::1]" | "localhost")
+        && u.username().is_empty()
+        && u.password().is_none()
+        && u.fragment().is_none()
+        && u.as_str() == uri)
+        .then(|| format!("{host}{}?{}", u.path(), u.query().unwrap_or_default()))
+}
+
+fn redirect_allowed(app: &App, uri: &str) -> bool {
+    app.redirect_allowlist.iter().any(|a| a == uri) || loopback_without_port(uri).is_some()
+}
+
+/// Exact match, except that loopback URIs ignore the port: native clients pick a free
+/// port per login, which may differ from the one they registered (RFC 8252 §7.3).
+fn same_redirect(registered: &str, requested: &str) -> bool {
+    registered == requested
+        || loopback_without_port(registered)
+            .is_some_and(|r| Some(r) == loopback_without_port(requested))
 }
 
 fn origin_of(url: &str) -> &str {
