@@ -327,14 +327,11 @@ impl TbMcp {
             "/api/plugins/telemetry/{}/{id}/keys",
             r.entity_type.as_str()
         );
-        let ts = self
-            .tb
-            .get(&s.key, &format!("{base}/timeseries"), &[])
-            .await;
-        let attrs = self
-            .tb
-            .get(&s.key, &format!("{base}/attributes"), &[])
-            .await;
+        let (ts_path, attr_path) = (format!("{base}/timeseries"), format!("{base}/attributes"));
+        let (ts, attrs) = tokio::join!(
+            self.tb.get(&s.key, &ts_path, &[]),
+            self.tb.get(&s.key, &attr_path, &[]),
+        );
         match (ts, attrs) {
             (Ok(t), Ok(a)) => ok(json!({ "timeseries": t, "attributes": a })),
             (Err(e), _) | (_, Err(e)) => fail(e.to_string()),
@@ -614,17 +611,20 @@ impl TbMcp {
             }
             Some(id) => {
                 let id = uuid(&id)?;
-                if !self.tb.in_group(key, &group, &id).await.map_err(e)? {
+                // Membership check and load run in parallel; the loaded object is only
+                // used (and saved back, keeping ThingsBoard's optimistic-locking `version`)
+                // if the dashboard is an AI draft.
+                let path = format!("/api/dashboard/{id}");
+                let (member, current) = tokio::join!(
+                    self.tb.in_group(key, &group, &id),
+                    self.tb.get(key, &path, &[]),
+                );
+                if !member.map_err(e)? {
                     return Err(format!(
                         "Dashboard {id} is not in the '{DRAFT_GROUP}' group. Only AI drafts can be changed; create a new draft instead."
                     ));
                 }
-                // Load the stored object so ThingsBoard's optimistic locking `version` is kept.
-                let mut d = self
-                    .tb
-                    .get(key, &format!("/api/dashboard/{id}"), &[])
-                    .await
-                    .map_err(e)?;
+                let mut d = current.map_err(e)?;
                 d["title"] = json!(r.title);
                 d["configuration"] = r.configuration;
                 self.tb
@@ -659,21 +659,32 @@ impl TbMcp {
 
         let key = &s.key;
         let e = |e: TbError| e.to_string();
-        let bundle = self.ai_bundle(key).await.map_err(e)?;
-        let fqns_path = "/api/widgetTypeFqns";
-        let bundle_q = [("widgetsBundleId", bundle.clone())];
-        let mut fqns: Vec<String> =
-            serde_json::from_value(self.tb.get(key, fqns_path, &bundle_q).await.map_err(e)?)
-                .unwrap_or_default();
+        let existing = r.widget_type_id.as_deref().map(uuid).transpose()?;
+        // Bundle lookup and loading the existing widget type are independent.
+        let (bundle_fqns, current) = tokio::join!(
+            async {
+                let bundle = self.ai_bundle(key).await?;
+                let q = [("widgetsBundleId", bundle.clone())];
+                let fqns = self.tb.get(key, "/api/widgetTypeFqns", &q).await?;
+                Ok::<_, TbError>((bundle, fqns))
+            },
+            async {
+                match &existing {
+                    Some(id) => Some(
+                        self.tb
+                            .get(key, &format!("/api/widgetType/{id}"), &[])
+                            .await,
+                    ),
+                    None => None,
+                }
+            },
+        );
+        let (bundle, fqns) = bundle_fqns.map_err(e)?;
+        let mut fqns: Vec<String> = serde_json::from_value(fqns).unwrap_or_default();
 
-        let body = match r.widget_type_id {
-            Some(id) => {
-                let id = uuid(&id)?;
-                let mut w = self
-                    .tb
-                    .get(key, &format!("/api/widgetType/{id}"), &[])
-                    .await
-                    .map_err(e)?;
+        let body = match (existing, current) {
+            (Some(id), Some(current)) => {
+                let mut w = current.map_err(e)?;
                 let fqn = w.get("fqn").and_then(Value::as_str).unwrap_or_default();
                 if !fqns.iter().any(|f| f == fqn) {
                     return Err(format!(
@@ -687,7 +698,7 @@ impl TbMcp {
                 }
                 w
             }
-            None => {
+            _ => {
                 let mut w = json!({ "name": r.name, "descriptor": r.descriptor, "description": r.description });
                 if let Some(f) = r.fqn {
                     w["fqn"] = json!(f);
